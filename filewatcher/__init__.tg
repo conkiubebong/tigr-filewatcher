@@ -1,0 +1,115 @@
+"""filewatcher: watch a directory for file-system changes.
+
+Supported events: "create", "modify", "delete", "rename".
+
+    import filewatcher
+
+    handle: i64 = filewatcher.watch_start(".")
+    ev: filewatcher.WatchEvent = filewatcher.watch_poll(handle, i64(1000))
+    if ev.kind != "":
+        print(ev.kind, ev.path)
+    filewatcher.watch_stop(handle)
+
+Call watch_start to begin watching a path and get an opaque handle.
+Poll for events with watch_poll (one event per call) or watch_poll_all
+(drains the queue). Call watch_stop to release resources.
+
+v0.1.0 is Windows x64 only. The Linux backend (inotify) is in
+filewatcher/watch_linux.tg and will be active in a future linux-x64 release.
+"""
+
+from filewatcher.watch_win import WatchEvent, WinWatcher, open_watcher as _open_watcher
+
+# Registry: parallel lists — _handles[i] is the handle for _watchers[i].
+# A closed slot has dir_handle == -1 (set by WinWatcher.close()).
+_watchers: list[WinWatcher] = []
+_handles: list[i64] = []
+_next_handle: list[i64] = [i64(1)]   # monotonically increasing; avoids handle reuse
+
+
+def _alloc_slot() -> int:
+    """Return the index of the first closed slot, appending one if needed."""
+    for i in range(len(_watchers)):
+        if _watchers[i].dir_handle == -1:
+            return i
+    # Append a placeholder; we overwrite it right after.
+    _watchers.append(WinWatcher(-1, -1, 0, 0, "", False))
+    _handles.append(i64(0))
+    return len(_watchers) - 1
+
+
+def _find_slot(handle: i64) -> int:
+    """Return the slot index for handle, or -1 if not found or already closed."""
+    for i in range(len(_handles)):
+        if _handles[i] == handle and _watchers[i].dir_handle != -1:
+            return i
+    return -1
+
+
+def watch_start(path: str, recursive: bool = True) -> i64:
+    """Start watching `path`. Returns a handle (> 0) or -1 on failure.
+
+    Failure reasons: the directory does not exist, permission is denied, or
+    the system limit on open handles has been reached.
+    """
+    w: WinWatcher = _open_watcher(path, recursive)
+    if w.dir_handle == -1:
+        return i64(-1)
+    hid: i64 = _next_handle[0]
+    _next_handle[0] = i64(int(hid) + 1)
+    idx: int = _alloc_slot()
+    _watchers[idx] = w
+    _handles[idx] = hid
+    return hid
+
+
+def watch_stop(handle: i64) -> None:
+    """Stop the watcher identified by handle and release its resources.
+
+    Safe to call more than once on the same handle; subsequent calls are no-ops.
+    """
+    idx: int = _find_slot(handle)
+    if idx < 0:
+        return
+    _watchers[idx].close()
+    _handles[idx] = i64(0)
+
+
+def watch_poll(handle: i64, timeout_ms: i64) -> WatchEvent:
+    """Return the next pending event, waiting up to timeout_ms milliseconds.
+
+    Returns WatchEvent("","","") when no event arrives before the timeout, or
+    when the handle is invalid.
+    """
+    idx: int = _find_slot(handle)
+    if idx < 0:
+        return WatchEvent("", "", "")
+    w: WinWatcher = _watchers[idx]
+    if len(w.events) == 0:
+        w.collect(int(timeout_ms))
+    if len(w.events) == 0:
+        return WatchEvent("", "", "")
+    ev: WatchEvent = w.events[0]
+    w.events = w.events[1:]
+    return ev
+
+
+def watch_poll_all(handle: i64, timeout_ms: i64) -> list[WatchEvent]:
+    """Drain all pending events, waiting up to timeout_ms for the first one.
+
+    Returns an empty list when no events arrive before the timeout, or when
+    the handle is invalid.
+    """
+    idx: int = _find_slot(handle)
+    if idx < 0:
+        return []
+    w: WinWatcher = _watchers[idx]
+    # Wait for the first event (or timeout).
+    w.collect(int(timeout_ms))
+    # Drain any immediately-available follow-up completions (e.g. MODIFY after
+    # a CREATE, or the RENAMED_NEW record when RENAMED_OLD came first).
+    w.collect(0)
+    w.collect(0)
+    result: list[WatchEvent] = w.events
+    w.events = []
+    return result

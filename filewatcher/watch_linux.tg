@@ -1,0 +1,191 @@
+"""Linux backend for filewatcher: inotify.
+
+NOT imported in the current release (windows-x64 only). Reserved for the
+linux-x64 release; the public API surface mirrors watch_win.WatchEvent and
+the open_watcher/WinWatcher contract so __init__.tg can switch with minimal
+changes.
+
+inotify_init1 opens an fd, inotify_add_watch registers a path, read() on the
+fd delivers inotify_event records. poll(2) is used for the timeout.
+
+NOTE: inotify does not recurse natively. The recursive flag is stored but
+       subdirectories created after watch_start are not automatically watched.
+"""
+
+import mem
+
+
+@extern("C", dll="libc.so.6", name="inotify_init1")
+def _inotify_init1(flags: i32) -> i32:
+    pass
+
+@extern("C", dll="libc.so.6", name="inotify_add_watch")
+def _inotify_add_watch(fd: i32, path: int, mask: u32) -> i32:
+    pass
+
+@extern("C", dll="libc.so.6", name="inotify_rm_watch")
+def _inotify_rm_watch(fd: i32, wd: i32) -> i32:
+    pass
+
+@extern("C", dll="libc.so.6", name="read")
+def _read(fd: i32, buf: int, count: u64) -> i64:
+    pass
+
+@extern("C", dll="libc.so.6", name="close")
+def _close(fd: i32) -> i32:
+    pass
+
+@extern("C", dll="libc.so.6", name="poll")
+def _poll(fds: int, nfds: u64, timeout: i32) -> i32:
+    pass
+
+
+# inotify_init1 flags
+_IN_CLOEXEC: int = 0x80000
+_IN_NONBLOCK: int = 0x800
+
+# inotify watch masks
+_IN_CREATE: int = 0x100
+_IN_DELETE: int = 0x200
+_IN_MODIFY: int = 4
+_IN_MOVED_FROM: int = 0x40
+_IN_MOVED_TO: int = 0x80
+_IN_DELETE_SELF: int = 0x400
+_IN_ISDIR: int = 0x40000000
+
+_MASK_ALL: u32 = u32(0x40000000 | 0x800 | 0x400 | 0x80 | 0x40 | 0x200 | 0x100 | 4)
+
+# poll POLLIN
+_POLLIN: int = 1
+
+# inotify_event: wd(i32,4) mask(u32,4) cookie(u32,4) len(u32,4) name[len]
+_EVENT_HDR: int = 16
+
+_BUF_SIZE: int = 65536
+
+INVALID_HANDLE: int = -1
+
+
+class WatchEvent:
+    """A file-system change event (same contract as watch_win.WatchEvent)."""
+
+    kind: str
+    path: str
+    old_path: str
+
+    def __init__(self, kind: str, path: str, old_path: str) -> None:
+        self.kind = kind
+        self.path = path
+        self.old_path = old_path
+
+
+class LinuxWatcher:
+    """State for one inotify-based directory watcher."""
+
+    fd: i32
+    wd: i32
+    buf: int
+    path: str
+    recursive: bool
+    events: list[WatchEvent]
+    cookie_path: str
+
+    def __init__(self, fd: i32, wd: i32, buf: int, path: str, recursive: bool) -> None:
+        self.fd = fd
+        self.wd = wd
+        self.buf = buf
+        self.path = path
+        self.recursive = recursive
+        self.events = []
+        self.cookie_path = ""
+
+    def _name_at(self, at: int, length: int) -> str:
+        """Read a NUL-terminated name field from the buffer."""
+        parts: list[str] = []
+        end: int = at + length
+        i: int = at
+        while i < end:
+            b: int = mem.read_u8(self.buf + i)
+            if b == 0:
+                break
+            parts.append(chr(b))
+            i += 1
+        return "".join(parts)
+
+    def _decode(self, total: int) -> None:
+        """Decode inotify_event records from buf[0..total]."""
+        at: int = 0
+        while at + _EVENT_HDR <= total:
+            mask: int = mem.read_u32(self.buf + at + 4)
+            name_len: int = mem.read_u32(self.buf + at + 12)
+            name: str = ""
+            if name_len > 0:
+                name = self._name_at(at + _EVENT_HDR, name_len)
+            # Build path
+            if name != "":
+                if self.path.endswith("/"):
+                    full: str = self.path + name
+                else:
+                    full: str = self.path + "/" + name
+            else:
+                full: str = self.path
+            if (mask & _IN_CREATE) != 0:
+                self.events.append(WatchEvent("create", full, ""))
+            elif (mask & _IN_DELETE) != 0 or (mask & _IN_DELETE_SELF) != 0:
+                self.events.append(WatchEvent("delete", full, ""))
+            elif (mask & _IN_MODIFY) != 0:
+                self.events.append(WatchEvent("modify", full, ""))
+            elif (mask & _IN_MOVED_FROM) != 0:
+                self.cookie_path = full
+            elif (mask & _IN_MOVED_TO) != 0:
+                old: str = self.cookie_path
+                self.cookie_path = ""
+                self.events.append(WatchEvent("rename", full, old))
+            at += _EVENT_HDR + name_len
+
+    def collect(self, timeout_ms: int) -> None:
+        """Poll the inotify fd and read available records."""
+        # pollfd: fd(i32,4) events(i16,2) revents(i16,2)
+        pfd: int = mem.alloc(8)
+        mem.write_i32(pfd, int(self.fd))
+        mem.write_u16(pfd + 4, _POLLIN)
+        mem.write_u16(pfd + 6, 0)
+        wait: i32 = i32(0) if timeout_ms <= 0 else i32(timeout_ms)
+        ready: i32 = _poll(pfd, u64(1), wait)
+        mem.free(pfd)
+        if int(ready) <= 0:
+            return
+        n: i64 = _read(self.fd, self.buf, u64(_BUF_SIZE))
+        if int(n) > 0:
+            self._decode(int(n))
+
+    def close(self) -> None:
+        """Remove the watch descriptor and close the inotify fd."""
+        if int(self.wd) >= 0:
+            _inotify_rm_watch(self.fd, self.wd)
+            self.wd = i32(-1)
+        if int(self.fd) >= 0:
+            _close(self.fd)
+            self.fd = i32(-1)
+        if self.buf != 0:
+            mem.free(self.buf)
+            self.buf = 0
+
+
+def open_watcher(path: str, recursive: bool) -> LinuxWatcher:
+    """Open an inotify watcher; check .fd >= 0 for success."""
+    path_bytes: list[u8] = path.encode_utf8z()
+    path_block: int = mem.alloc(len(path_bytes))
+    for i in range(len(path_bytes)):
+        mem.write_u8(path_block + i, int(path_bytes[i]))
+    fd: i32 = _inotify_init1(i32(_IN_CLOEXEC | _IN_NONBLOCK))
+    if int(fd) < 0:
+        mem.free(path_block)
+        return LinuxWatcher(i32(-1), i32(-1), 0, path, recursive)
+    wd: i32 = _inotify_add_watch(fd, path_block, _MASK_ALL)
+    mem.free(path_block)
+    if int(wd) < 0:
+        _close(fd)
+        return LinuxWatcher(i32(-1), i32(-1), 0, path, recursive)
+    buf: int = mem.alloc(_BUF_SIZE)
+    return LinuxWatcher(fd, wd, buf, path, recursive)

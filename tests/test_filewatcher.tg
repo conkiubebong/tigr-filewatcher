@@ -1,0 +1,120 @@
+"""Tests for tigr-filewatcher (Windows x64).
+
+Build and run via tests/run_tests.ps1, or manually:
+  daomai build tests/test_filewatcher.tg --release --path <repo> --path <tigr-win32> -o out/test_filewatcher.exe
+  out\test_filewatcher.exe <scratch_dir>
+"""
+
+import sys
+import filewatcher
+from win32.file import write_file, rename_over, remove_file, make_dirs, is_dir
+from win32.path import join
+
+
+failures: int = 0
+checks: int = 0
+
+
+def check(ok: bool, label: str) -> None:
+    global failures
+    global checks
+    checks += 1
+    if not ok:
+        failures += 1
+        print("FAIL " + label)
+    else:
+        print("ok   " + label)
+
+
+def has_event(events: list[filewatcher.WatchEvent], kind: str, name_part: str) -> bool:
+    for ev in events:
+        if ev.kind == kind and name_part in ev.path:
+            return True
+    return False
+
+
+def has_rename(events: list[filewatcher.WatchEvent], new_part: str, old_part: str) -> bool:
+    for ev in events:
+        if ev.kind == "rename" and new_part in ev.path and old_part in ev.old_path:
+            return True
+    return False
+
+
+def main() -> None:
+    args: list[str] = sys.argv
+    if len(args) < 2:
+        print("usage: test_filewatcher.exe <scratch_dir>")
+        sys.exit(1)
+    work: str = args[1]
+
+    # Ensure scratch dir exists
+    if not is_dir(work):
+        make_dirs(work)
+
+    # --- test 1: watch_start on a valid directory ---
+    h: i64 = filewatcher.watch_start(work)
+    check(int(h) > 0, "watch_start returns positive handle")
+
+    # --- test 2: CREATE event ---
+    new_file: str = join(work, "created.txt")
+    write_file(new_file, [104, 101, 108, 108, 111])  # "hello"
+    events: list[filewatcher.WatchEvent] = filewatcher.watch_poll_all(h, i64(2000))
+    check(has_event(events, "create", "created.txt"), "CREATE event for new file")
+
+    # --- test 3: MODIFY event ---
+    write_file(new_file, [104, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100])  # "hello world"
+    events2: list[filewatcher.WatchEvent] = filewatcher.watch_poll_all(h, i64(2000))
+    check(has_event(events2, "modify", "created.txt") or
+          has_event(events2, "create", "created.txt"),
+          "MODIFY (or CREATE) event after overwrite")
+
+    # --- test 4: RENAME event ---
+    renamed_file: str = join(work, "renamed.txt")
+    rename_over(new_file, renamed_file)
+    events3: list[filewatcher.WatchEvent] = filewatcher.watch_poll_all(h, i64(2000))
+    check(has_rename(events3, "renamed.txt", "created.txt") or
+          has_event(events3, "rename", "renamed.txt"),
+          "RENAME event")
+
+    # --- test 5: DELETE event ---
+    remove_file(renamed_file)
+    events4: list[filewatcher.WatchEvent] = filewatcher.watch_poll_all(h, i64(2000))
+    check(has_event(events4, "delete", "renamed.txt"), "DELETE event")
+
+    # --- test 6: watch_stop cleans up ---
+    filewatcher.watch_stop(h)
+    check(True, "watch_stop does not crash")
+
+    # --- test 7: second stop is a no-op ---
+    filewatcher.watch_stop(h)
+    check(True, "second watch_stop is a no-op")
+
+    # --- test 8: poll on stopped handle returns empty ---
+    ev: filewatcher.WatchEvent = filewatcher.watch_poll(h, i64(0))
+    check(ev.kind == "", "poll on stopped handle returns empty event")
+
+    # --- test 9: watch_start on nonexistent path returns -1 ---
+    bad: i64 = filewatcher.watch_start(join(work, "nonexistent_subdir_xyz"))
+    check(int(bad) == -1, "watch_start on missing path returns -1")
+
+    # --- test 10: WatchEvent constructor ---
+    ev2: filewatcher.WatchEvent = filewatcher.WatchEvent("create", "/some/path", "")
+    check(ev2.kind == "create" and ev2.path == "/some/path" and ev2.old_path == "",
+          "WatchEvent constructor and fields")
+
+    # --- test 11: multiple watchers on the same directory ---
+    h2: i64 = filewatcher.watch_start(work)
+    h3: i64 = filewatcher.watch_start(work)
+    check(int(h2) > 0 and int(h3) > 0 and h2 != h3, "two independent handles on same path")
+    filewatcher.watch_stop(h2)
+    filewatcher.watch_stop(h3)
+
+    print("")
+    if failures == 0:
+        print("passed " + str(checks) + " checks")
+    else:
+        print(str(failures) + " of " + str(checks) + " checks FAILED")
+        sys.exit(1)
+
+
+main()

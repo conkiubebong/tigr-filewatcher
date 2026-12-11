@@ -1,0 +1,16 @@
+The design of this module is based on the `notify` crate
+(https://github.com/notify-rs/notify), which is dual-licensed under:
+
+  MIT License
+  Copyright (c) 2015 notify-rs contributors
+
+  Apache License, Version 2.0
+  Copyright (c) 2015 notify-rs contributors
+
+The original source code was not copied into this repository. This module
+is an independent implementation in Tigr that follows the same public API
+design. The upstream license notice is reproduced here as attribution.
+
+Full license texts are available at:
+  https://github.com/notify-rs/notify/blob/main/LICENSE-MIT
+  https://github.com/notify-rs/notify/blob/main/LICENSE-APACHE
