@@ -47,10 +47,10 @@ WatchEvent: { kind str, path str, old_path str }
 # old_path is set only for "rename" events.
 
 def watch_start(path str, recursive bool=True) -> i64
-    # Returns a watcher handle, or -1 on error.
+    # Returns a watcher handle (> 0), or -1 on error.
 
 def watch_stop(handle i64) -> None
-    # Releases the watcher and all its resources.
+    # Releases the watcher and all its resources. Safe to call more than once.
 
 def watch_poll(handle i64, timeout_ms i64) -> WatchEvent
     # Returns the next event, or WatchEvent("","","") on timeout.
@@ -61,12 +61,14 @@ def watch_poll_all(handle i64, timeout_ms i64) -> list[WatchEvent]
 
 ## Backends
 
-| Platform | Mechanism |
-| --- | --- |
-| Windows x64 | `ReadDirectoryChangesW` with overlapped I/O (kernel32.dll) |
-| Linux x64 | `inotify` (libc) |
+| Platform | Status | Mechanism |
+| --- | --- | --- |
+| Windows x64 | v0.1.0 | `ReadDirectoryChangesW` with overlapped I/O (kernel32.dll) |
+| Linux x64 | planned | `inotify` (libc) — backend in `filewatcher/watch_linux.tg` |
 
-The Linux backend registers the top-level directory. Inotify does not recurse natively; events inside newly created subdirectories are not automatically tracked. The Windows backend uses `FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED` and covers the full subtree when `recursive=True`.
+The Windows backend uses `FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED` and covers the full subtree when `recursive=True`.
+
+The Linux backend (`watch_linux.tg`) is included in the repository but not yet active; Linux support is planned for v0.2.0.
 
 ## Origin
 
