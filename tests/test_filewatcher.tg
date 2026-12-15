@@ -1,7 +1,7 @@
-"""Tests for tigr-filewatcher (Windows x64).
+"""Tests for tigr_filewatcher (Windows x64).
 
 Build and run via tests/run_tests.ps1, or manually:
-  daomai build tests/test_filewatcher.tg --release --path <repo> --path <tigr-win32> -o out/test_filewatcher.exe
+  daomai build tests/test_filewatcher.tg --release --path <repo> --path <tigr_win32> -o out/test_filewatcher.exe
   out\test_filewatcher.exe <scratch_dir>
 """
 
