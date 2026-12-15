@@ -1,6 +1,10 @@
 {
   "name": "tigr_filewatcher",
   "description": "File and directory change watcher for Tigr: watch paths for create, modify, delete and rename events on Windows (ReadDirectoryChangesW) and Linux (inotify).",
+  "summary": "Directory change watcher reporting create, modify, delete and rename events via ReadDirectoryChangesW on Windows and inotify on Linux.",
+  "domain": "filesystem",
+  "use_when": "React to file changes in a directory tree (create, modify, delete, rename) without polling the folder yourself.",
+  "keywords": ["file watcher", "inotify", "readdirectorychangesw", "watch", "fs events", "directory monitor"],
   "latest": "v0.1.0",
   "versions": {
     "v0.2.0": {
