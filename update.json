@@ -1,10 +1,21 @@
 {
   "name": "tigr_filewatcher",
   "description": "File and directory change watcher for Tigr: watch paths for create, modify, delete and rename events on Windows (ReadDirectoryChangesW) and Linux (inotify).",
-  "latest": "",
-  "versions": {},
+  "latest": "v0.2.0",
+  "versions": {
+    "v0.2.0": {
+      "url": "https://github.com/conkiubebong/tigr_filewatcher/releases/download/v0.2.0/tigr_filewatcher-v0.2.0.zip",
+      "sha256": "a6e7adae7c405df718e4d6f905e9b1d1ed88661e5c0b02e45b7301b90345354a",
+      "date": "2026-12-15",
+      "dependencies": {
+        "tigr_win32": "v0.2.0"
+      }
+    }
+  },
   "imports": [
     "filewatcher"
   ],
-  "verified_targets": []
+  "verified_targets": [
+    "windows-x64"
+  ]
 }
