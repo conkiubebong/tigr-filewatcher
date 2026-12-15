@@ -2,7 +2,7 @@
 
 ## Capabilities
 
-Distribution `tigr-filewatcher` exposes `import filewatcher`.
+Distribution `tigr_filewatcher` exposes `import filewatcher`.
 
 | Capability | Public API | Verified targets |
 | --- | --- | --- |
@@ -21,4 +21,4 @@ Distribution `tigr-filewatcher` exposes `import filewatcher`.
 
 ## Dependencies
 
-- `tigr-win32` — Windows API bindings (win32.errors, win32.text); Windows target only.
+- `tigr_win32` — Windows API bindings (win32.errors, win32.text); Windows target only.

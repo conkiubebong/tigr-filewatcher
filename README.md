@@ -1,13 +1,13 @@
-# tigr-filewatcher
+# tigr_filewatcher
 
 Directory change watcher for Tigr: `create`, `modify`, `delete` and `rename` events for the entries of a watched directory and, by default, its subdirectories. Windows x64 only (`ReadDirectoryChangesW`); a Linux backend is in the source but not active.
 
 ## Install
 
-`daomai install tigr-filewatcher` does not work yet: `update.json` lists no release. Until it does, clone this repository and [tigr-win32](https://github.com/conkiubebong/tigr-win32), and pass both to the compiler:
+`daomai install tigr_filewatcher` does not work yet: `update.json` lists no release. Until it does, clone this repository and [tigr_win32](https://github.com/conkiubebong/tigr_win32), and pass both to the compiler:
 
 ```
-daomai run --path <tigr-filewatcher> --path <tigr-win32> app.tg
+daomai run --path <tigr_filewatcher> --path <tigr_win32> app.tg
 ```
 
 ## Quick start

@@ -11,7 +11,7 @@
 | Windows x64 | supported | `ReadDirectoryChangesW` with overlapped I/O (`kernel32.dll`) |
 | Linux x64 | not active, untested; planned for v0.2.0 | `inotify` (libc), in [`watch_linux.tg`](../watch_linux.tg) |
 
-`import filewatcher` always loads the Windows backend. It needs the `win32` package from `tigr-win32`.
+`import filewatcher` always loads the Windows backend. It needs the `win32` package from `tigr_win32`.
 
 ## Origin
 

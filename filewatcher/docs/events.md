@@ -20,7 +20,7 @@ A `WatchEvent` has three string fields.
 
 ## Example
 
-This program creates, renames and deletes a file in the current directory and prints the events. It uses the file helpers of `tigr-win32`, and it overwrites then removes `demo.txt` and `renamed.txt`, so run it in an empty directory.
+This program creates, renames and deletes a file in the current directory and prints the events. It uses the file helpers of `tigr_win32`, and it overwrites then removes `demo.txt` and `renamed.txt`, so run it in an empty directory.
 
 ```tigr
 import filewatcher

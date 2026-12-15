@@ -1,4 +1,4 @@
-# Build and run tigr-filewatcher tests (Windows x64).
+# Build and run tigr_filewatcher tests (Windows x64).
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\run_tests.ps1 [-Out <dir>]
 param(
     [string]$Compiler = 'e:\github\Tigr\work\release\v0.2.4\payload\daomai.exe',
@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$Win32 = 'E:\github\tigr-win32'
+$Win32 = 'E:\github\tigr_win32'
 if ($Out -eq '') { $Out = Join-Path $Root 'out' }
 New-Item -ItemType Directory -Force $Out | Out-Null
 
